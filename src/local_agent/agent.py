@@ -1,6 +1,7 @@
 import os
 
 from dotenv import load_dotenv
+from langfuse import Langfuse, get_client
 from pydantic_ai import Agent
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
@@ -42,21 +43,34 @@ def config_model(config: Config)->OpenAIChatModel:
 
     return model
     
-def initialize_agent()->Agent:
-    config = get_config()
+def initialize_agent(config: Config)->Agent:
     system_prompt=get_system_prompt(config)
     model = config_model(config)
     agent = Agent(model=model, system_prompt=system_prompt)
 
     return agent
+    
+def initialize_langfuse()->Langfuse:
+    langfuse = get_client()
+    if not langfuse.auth_check():
+        raise ConnectionError("Langfuse connection failed.")
+    Agent.instrument_all()
+    return langfuse
 
 def main():
-    agent = initialize_agent()
+    config = get_config()
+    langfuse = initialize_langfuse()
+    agent = initialize_agent(config)
     
-    while True:
-        user_input = input('> ')
-        result = agent.run_sync(user_prompt=user_input)
-        print(result.output)
+    try:
+        while True:
+            user_input = input('> ')
+            result = agent.run_sync(user_prompt=user_input)
+            print(result.output)
+    except KeyboardInterrupt:
+        print('Local agent is closed')
+    finally:
+        langfuse.flush()
      
      
 if __name__ == '__main__':
