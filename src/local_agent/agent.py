@@ -1,8 +1,9 @@
 import os
 
 from dotenv import load_dotenv
-from langfuse import Langfuse, get_client
+from langfuse import Langfuse, get_client, propagate_attributes
 from pydantic_ai import Agent
+from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic import BaseModel, FilePath, HttpUrl
@@ -61,11 +62,15 @@ def main():
     config = get_config()
     langfuse = initialize_langfuse()
     agent = initialize_agent(config)
+    memory: list[ModelMessage] = list()
+    session_id = 'default'
     
     try:
         while True:
             user_input = input('> ')
-            result = agent.run_sync(user_prompt=user_input)
+            with propagate_attributes(session_id=session_id):
+                result = agent.run_sync(user_prompt=user_input, message_history=memory)
+            memory.extend(result.new_messages())
             print(result.output)
     except KeyboardInterrupt:
         print('Local agent is closed')
